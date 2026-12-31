@@ -1,0 +1,1763 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#0d0d0d">
+<meta name="description" content="Alunos, fichas de treino e mensalidades do treinador, salvos no aparelho.">
+<!-- PWA (iPhone: Safari → Compartilhar → Adicionar à Tela de Início) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Alunos">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<title>App de Alunos e Treinos — William Oliveira Treinador</title>
+<script>
+/* No Safari do iPhone (fora do Muse e ainda não instalado), abre a cópia
+   em assets/: é ela que o service worker consegue controlar (escopo de
+   assets/), então o ícone da Tela de Início abre offline. Mesma origem,
+   mesmos dados no localStorage. Dentro do Muse (iframe) não redireciona. */
+(function(){
+  try{
+    var ua = navigator.userAgent || "";
+    var isIOS = /iPhone|iPad|iPod/.test(ua) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    var isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+    var standalone = navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    var inAssets = /\/assets\/[^/]*$/.test(window.location.pathname);
+    if(isIOS && isSafari && !standalone && !inAssets && window.top === window.self){
+      window.location.replace("index.html" + window.location.search + window.location.hash);
+    }
+  }catch(e){}
+})();
+</script>
+<script src="jspdf.umd.min.js"></script>
+<style>
+  :root{
+    color-scheme:light dark;
+    --bg:#f8f6f0; --surface:#ffffff; --surface-2:#f3ecdc;
+    --text:#121212; --dim:#6f6755; --border:#e2d7bd;
+    --accent:#c9a227; --accent-text:#7d5f06; --gold:#c9a227; --gold-light:#e8c766;
+    --ink:#0d0d0d; --on-accent:#111111;
+    --green:#1f7a45; --green-bg:#e2f2e7;
+    --amber:#9a6206; --amber-bg:#fbeecd;
+    --danger:#b3261e; --red-bg:#fbe7e5;
+    --font:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --display:"Barlow Condensed","Barlow",system-ui,sans-serif;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#0d0d0d; --surface:#1a1a18; --surface-2:#26231c;
+      --text:#f7f3e8; --dim:#b3a98f; --border:#3a3527;
+      --accent:#d4af37; --accent-text:#e8c766; --gold:#d4af37;
+      --ink:#050505; --danger:#ff8a80; --red-bg:#3d1d1b;
+      --green:#4cc27e; --green-bg:#173325;
+      --amber:#e0a93e; --amber-bg:#3a2f14;
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);
+    -webkit-tap-highlight-color:transparent;
+    padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+  button,input,select,textarea{font:inherit;color:inherit}
+  button{cursor:pointer;min-height:2.75rem;background:none;border:none;padding:0}
+  .tnum{font-variant-numeric:tabular-nums}
+  .display{font-family:var(--display);text-transform:uppercase}
+  .wrap{max-width:768px;margin:0 auto;padding:0 16px 128px}
+  .hidden{display:none!important}
+  svg.ic{flex:none;display:block}
+  /* ---------- cabeçalho logado ---------- */
+  .app-head{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:calc(24px + env(safe-area-inset-top,0px)) 0 16px}
+  .eyebrow{margin:0;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-text)}
+  .hello{margin:0;font-family:var(--display);font-size:36px;font-weight:600;line-height:1;
+    text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70vw}
+  .head-actions{display:flex;align-items:center;gap:8px;flex:none}
+  .btn-logout{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);
+    background:var(--surface);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;min-height:2.75rem}
+  .btn-account{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);
+    background:var(--surface);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;min-height:2.75rem}
+  .btn-account.on{background:var(--ink);border-color:var(--ink);color:var(--gold-light)}
+  @media(max-width:480px){.hello{font-size:25px;max-width:100%}.eyebrow{font-size:11px;letter-spacing:.1em}.btn-account,.btn-logout{padding:8px 9px;font-size:13px;gap:4px}}
+  /* ---------- navegação inferior ---------- */
+  nav.bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);
+    border-top:1px solid var(--border);
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+  .bottomnav-in{max-width:768px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr}
+  .bottomnav button{display:flex;flex-direction:column;align-items:center;gap:2px;
+    padding:12px 0 10px;font-size:14px;font-weight:600;color:var(--dim)}
+  .bottomnav button.on{color:var(--accent-text)}
+  /* ---------- botões ---------- */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;
+    border-radius:12px;padding:12px 16px;font-weight:700;font-size:16px;text-decoration:none;text-align:center}
+  .btn-gold{background:var(--accent);color:var(--on-accent)}
+  .btn-gold:active{filter:brightness(.94)}
+  .btn-ink{background:var(--ink);color:var(--gold-light)}
+  .btn-line{background:var(--surface);border-color:var(--border);color:var(--text)}
+  .btn-green-soft{background:var(--green-bg);color:var(--green)}
+  .btn-block{width:100%}
+  .btn-big{border-radius:16px;padding:14px 16px;font-size:18px}
+  .btn[disabled]{opacity:.55;cursor:default}
+  .pill-add{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);
+    background:var(--surface);border-radius:999px;padding:10px 16px;font-size:14px;font-weight:700;min-height:2.75rem}
+  .back-btn{width:44px;height:44px;flex:none;border-radius:50%;border:1px solid var(--border);
+    background:var(--surface);display:flex;align-items:center;justify-content:center;color:var(--text)}
+  .page-head{display:flex;align-items:center;gap:12px;padding-top:calc(20px + env(safe-area-inset-top,0px))}
+  .page-head h1{margin:0;font-family:var(--display);font-size:36px;font-weight:600;line-height:1;text-transform:uppercase}
+  .page-sub{color:var(--dim);font-size:14px;margin:8px 0 0}
+  /* ---------- avisos ---------- */
+  .err{background:var(--red-bg);color:var(--danger);border-radius:12px;padding:10px 12px;
+    font-size:14px;font-weight:600;margin:12px 0}
+  .ok{background:var(--green-bg);color:var(--green);border-radius:12px;padding:10px 12px;
+    font-size:14px;font-weight:500;margin:12px 0}
+  /* ---------- login (sempre preto) ---------- */
+  .login{min-height:100dvh;background:#0d0d0d;color:#f7f3e8;display:flex;flex-direction:column}
+  .login-in{width:100%;max-width:448px;margin:0 auto;flex:1;display:flex;flex-direction:column;
+    justify-content:center;padding:calc(24px + env(safe-area-inset-top,0px)) 20px
+    calc(24px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .login-brand{margin:0;font-family:var(--display);font-size:30px;font-weight:600;line-height:1;
+    text-transform:uppercase;color:#e8c766}
+  .login-brand span{display:block;margin-top:4px;font-size:16px;font-weight:500;
+    letter-spacing:.35em;color:rgba(255,255,255,.6)}
+  .login-pill{margin-top:16px;display:inline-flex;align-items:center;gap:8px;border:1px solid #c9a227;
+    border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;letter-spacing:.14em;
+    text-transform:uppercase;color:#e8c766}
+  .login h1{margin:12px 0 0;font-family:var(--display);font-size:48px;font-weight:600;
+    line-height:.95;text-transform:uppercase}
+  .login h1 .gold{color:#e8c766}
+  .login-lead{margin:12px 0 20px;color:rgba(255,255,255,.7);font-size:16px}
+  .login label.f>span{background:none;color:#f7f3e8;font-size:14px;font-weight:600;
+    text-transform:none;letter-spacing:0;padding:0;margin-bottom:6px}
+  .login input[type=text],.login input[type=email],.login input[type=password]{
+    background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:12px}
+  .login input::placeholder{color:rgba(255,255,255,.4)}
+  .login input:focus{outline:none;border-color:#c9a227}
+  .pass-wrap{position:relative}
+  .pass-wrap input{padding-right:48px}
+  .eye-btn{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;
+    min-height:40px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.7)}
+  .login .btn-gold{background:#c9a227;border-radius:12px;padding:12px;font-size:18px}
+  .login .err{background:rgba(179,38,30,.25);color:#ffb3ae}
+  .login .ok{background:rgba(31,122,69,.3);color:#a9e5c0}
+  .notice{border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:12px;
+    font-size:14px;line-height:1.5;color:rgba(255,255,255,.8);margin:16px 0 0}
+  .notice strong{color:#e8c766}
+  .install-hint{border:1px solid #c9a227;border-radius:12px;padding:10px 12px;
+    font-size:14px;line-height:1.5;margin:12px 0 0;color:rgba(255,255,255,.85)}
+  .install-hint b{color:#e8c766}
+  .login .hint{color:rgba(255,255,255,.55);text-align:center}
+  /* ---------- formulários ---------- */
+  label.f{display:block;margin:0 0 4px}
+  label.f>span{display:inline-block;background:var(--ink);color:var(--gold-light);border-radius:6px;
+    padding:4px 8px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin-bottom:6px;max-width:100%}
+  input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],
+  input[type=search],input[type=tel],select,textarea{width:100%;border:1px solid var(--border);
+    border-radius:12px;padding:10px 12px;background:var(--surface);color:var(--text);
+    font-size:16px;min-height:2.75rem}
+  textarea{line-height:1.6;resize:vertical}
+  input::placeholder,textarea::placeholder{color:var(--dim)}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+  .hint{font-size:13px;color:var(--dim);margin-top:6px;line-height:1.45}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid2>*{min-width:0}
+  input,select,textarea{min-width:0}
+  .span2{grid-column:1/-1}
+  .seg2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .seg2 button{border:1px solid var(--border);background:var(--surface);border-radius:12px;
+    padding:12px 8px;font-weight:700;color:var(--dim)}
+  .seg2 button.on-ink{background:var(--ink);border-color:var(--ink);color:var(--gold-light)}
+  .seg2 button.on-green{background:var(--green-bg);border-color:var(--green);color:var(--green)}
+  .seg2 button.on-amber{background:var(--amber-bg);border-color:var(--amber);color:var(--amber)}
+  .sec-title{display:inline-block;background:var(--ink);color:var(--gold-light);border-radius:8px;
+    padding:4px 12px;font-family:var(--display);font-size:24px;font-weight:600;
+    letter-spacing:.04em;text-transform:uppercase;line-height:1.25;margin:0;max-width:100%}
+  section.block{margin-top:28px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px}
+  /* ---------- resumo / alunos ---------- */
+  .summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .sum{border-radius:16px;padding:14px;border:1px solid var(--border);background:var(--surface);min-width:0}
+  .sum.dark{background:var(--ink);border-color:rgba(201,162,39,.45);color:var(--gold-light)}
+  .sum b{display:block;font-family:var(--display);font-weight:600;line-height:1;
+    font-size:clamp(17px,5vw,24px);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
+  .sum.dark b{font-size:30px}
+  .sum small{display:block;margin-top:4px;font-size:12px;font-weight:600;
+    letter-spacing:.05em;text-transform:uppercase;color:var(--dim)}
+  .sum.dark small{color:rgba(255,255,255,.6)}
+  .sum .green{color:var(--green)} .sum .amber{color:var(--amber)}
+  .seg-pill{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--border);
+    background:var(--surface);border-radius:999px;padding:4px;margin-top:20px}
+  .seg-pill button{border-radius:999px;padding:8px 6px;font-size:14px;font-weight:700;color:var(--dim)}
+  .seg-pill button.on{background:var(--ink);color:var(--gold-light)}
+  .search-wrap{position:relative;margin-top:12px}
+  .search-wrap svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--dim);pointer-events:none}
+  .search-wrap input{padding-left:40px}
+  ul.students{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:10px}
+  .student-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+  .student-main{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:16px}
+  .avatar{width:48px;height:48px;flex:none;border-radius:50%;background:var(--ink);color:var(--gold-light);
+    display:flex;align-items:center;justify-content:center;font-family:var(--display);
+    font-size:18px;font-weight:600;box-shadow:0 0 0 1px rgba(201,162,39,.5)}
+  .student-info{flex:1;min-width:0}
+  .student-info .name{display:block;font-size:18px;font-weight:700;line-height:1.2;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .student-info .sub{display:block;font-size:14px;color:var(--dim);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .badge-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
+  .badge{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:4px 10px;
+    font-size:12px;font-weight:700;white-space:nowrap}
+  .badge.pago{background:var(--green-bg);color:var(--green)}
+  .badge.pendente{background:var(--amber-bg);color:var(--amber)}
+  .badge.vencido{background:var(--red-bg);color:var(--danger)}
+  .badge.inativo{background:var(--surface-2);color:var(--dim)}
+  .badge-date{font-size:12px;font-weight:500;color:var(--dim)}
+  .chev{color:var(--dim)}
+  .student-foot{border-top:1px solid var(--border);padding:6px 16px}
+  .mark-paid{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;
+    color:var(--green);padding:6px 0}
+  .empty{margin-top:24px;border:1px dashed var(--border);background:var(--surface);
+    border-radius:16px;padding:32px 20px;text-align:center}
+  .empty .ic{margin:0 auto;color:var(--dim)}
+  .empty b{display:block;margin-top:12px;font-size:16px}
+  .empty p{margin:4px 0 0;font-size:14px;color:var(--dim)}
+  /* ---------- financeiro ---------- */
+  .fin-totals{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .fin-total{border-radius:16px;padding:16px;border:1px solid var(--border);background:var(--surface);min-width:0}
+  .fin-total.dark{background:var(--ink);border-color:rgba(201,162,39,.45)}
+  .fin-total small{display:block;font-size:12px;font-weight:600;letter-spacing:.05em;
+    text-transform:uppercase;color:var(--dim)}
+  .fin-total.dark small{color:rgba(255,255,255,.6)}
+  .fin-total b{display:block;margin-top:4px;font-family:var(--display);font-weight:600;line-height:1;
+    font-size:clamp(24px,7vw,32px);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .fin-total.dark b{color:var(--gold-light)}
+  .fin-total .amber{color:var(--amber)}
+  .fin-total span{display:block;margin-top:4px;font-size:14px;color:var(--dim)}
+  .fin-total.dark span{color:rgba(255,255,255,.6)}
+  .fin-total .danger{color:var(--danger);font-weight:600}
+  ul.fin-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
+  .fin-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px}
+  .fin-card-top{display:flex;align-items:center;gap:12px}
+  .fin-card-top .info{flex:1;min-width:0;text-align:left;padding:0}
+  .fin-card-top .info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fin-card-top .info span{display:block;font-size:14px;color:var(--dim)}
+  .fin-card-top .info span.over{color:var(--danger);font-weight:600}
+  .fin-amount{font-family:var(--display);font-size:24px;font-weight:600;white-space:nowrap;
+    font-variant-numeric:tabular-nums}
+  .recebi{margin-top:12px;width:100%}
+  .month-nav{display:flex;align-items:center;gap:8px}
+  .month-nav .lbl{font-size:14px;font-weight:600}
+  .month-nav select{width:auto;border-radius:999px;padding:8px 12px;font-size:14px;font-weight:600;min-height:2.75rem}
+  .sec-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+  .pay-card{margin-top:12px;background:var(--surface);border:1px solid var(--border);
+    border-radius:16px;overflow:hidden}
+  .pay-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border)}
+  .pay-row:last-child{border-bottom:none}
+  .check-circle{width:36px;height:36px;flex:none;border-radius:50%;background:var(--green-bg);
+    color:var(--green);display:flex;align-items:center;justify-content:center}
+  .pay-row .info{flex:1;min-width:0}
+  .pay-row .info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pay-row .info span{display:block;font-size:14px;color:var(--dim)}
+  .pay-amount{font-family:var(--display);font-size:20px;font-weight:600;color:var(--green);
+    white-space:nowrap;font-variant-numeric:tabular-nums}
+  .icon-btn{width:44px;height:44px;flex:none;border-radius:50%;display:flex;align-items:center;
+    justify-content:center;color:var(--dim)}
+  .icon-btn.bordered{border:1px solid var(--border);background:var(--surface)}
+  .confirm-row{display:flex;gap:6px;flex:none}
+  .btn-remove{background:var(--danger);color:#fff;border-radius:999px;padding:8px 14px;
+    font-size:14px;font-weight:700}
+  .btn-cancel{border:1px solid var(--border);background:var(--surface);border-radius:999px;
+    padding:8px 14px;font-size:14px;font-weight:600}
+  .empty-note{margin-top:12px;border:1px dashed var(--border);background:var(--surface);
+    border-radius:16px;padding:20px;text-align:center;font-size:14px;color:var(--dim)}
+  .backup-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  @media(max-width:480px){.backup-actions{grid-template-columns:1fr}}
+  /* ---------- formulário ---------- */
+  .form-sections{display:grid;gap:32px;margin-top:28px}
+  .div-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .div-row select{width:46%;flex:none}
+  .div-row input{flex:1;min-width:0}
+  .workout{background:var(--surface);border:1px solid var(--border);border-radius:16px;
+    padding:16px;margin-bottom:20px}
+  .workout-head{display:flex;align-items:center;gap:8px}
+  .workout-head input{flex:1;min-width:0;font-family:var(--display);font-size:20px;
+    font-weight:600;text-transform:uppercase}
+  .exercise{background:var(--surface-2);border-radius:12px;padding:12px;margin-top:12px}
+  .exercise-head{display:flex;align-items:center;gap:8px}
+  .exercise-head input{flex:1;min-width:0;font-weight:600}
+  .ex-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+  .ex-grid label{display:block;min-width:0}
+  .ex-grid .mini{display:inline-block;background:var(--ink);color:var(--gold-light);border-radius:4px;
+    padding:2px 6px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin-bottom:4px}
+  .ex-grid input{padding:10px 6px;text-align:center;font-variant-numeric:tabular-nums}
+  .wrap.pb0{padding-bottom:0}
+  .sticky-save{position:sticky;bottom:0;margin:32px -16px 0;padding:12px 16px
+    calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:var(--bg);border-top:1px solid var(--border)}
+  /* ---------- ficha ---------- */
+  .sheet-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+  .sheet-actions .btn{padding:12px 4px;font-size:15px;min-width:0}
+  .sheet{margin-top:16px;background:#fff;color:#121212;border:1px solid #e2d7bd;
+    border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .sheet-head{background:#0d0d0d;color:#f7f3e8;padding:24px 20px 20px}
+  .sheet-eyebrow{margin:0;font-size:12px;font-weight:700;letter-spacing:.14em;
+    text-transform:uppercase;color:#e8c766}
+  .sheet-eyebrow2{margin:4px 0 0;font-size:12px;font-weight:700;letter-spacing:.14em;
+    text-transform:uppercase;color:rgba(255,255,255,.5)}
+  .sheet-head h2{margin:4px 0 0;font-family:var(--display);font-size:48px;font-weight:600;
+    line-height:1;text-transform:uppercase;overflow-wrap:break-word}
+  .sheet-obj{margin:8px 0 0;font-size:14px;color:rgba(255,255,255,.75)}
+  .sheet-badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .sheet-badges .badge{padding:4px 12px}
+  .badge.ativo{background:#1f7a45;color:#fff}
+  .badge.inativo-sheet{background:rgba(255,255,255,.2);color:#fff}
+  .badge.fee{background:rgba(255,255,255,.15);color:#fff;font-variant-numeric:tabular-nums}
+  .sheet .badge.pago{background:#e2f2e7;color:#1f7a45}
+  .sheet .badge.pendente{background:#fbeecd;color:#9a6206}
+  .sheet .badge.vencido{background:#fbe7e5;color:#b3261e}
+  .gold-bar{height:4px;background:#c9a227}
+  .sheet-body{padding:20px}
+  .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 12px}
+  .fact small{display:inline-block;background:#0d0d0d;color:#e8c766;border-radius:4px;
+    padding:2px 6px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+  .fact{min-width:0}
+  .fact b{display:block;margin-top:2px;font-size:18px;font-weight:700;line-height:1.25;overflow-wrap:break-word}
+  .ebook{margin:16px 0 0;font-size:14px;word-break:break-all}
+  .ebook .chip{display:inline-block;background:#0d0d0d;color:#e8c766;border-radius:4px;
+    padding:2px 6px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin-right:8px}
+  .ebook a{color:#7d5f06;font-weight:500;text-underline-offset:2px}
+  .sheet section{margin-top:28px}
+  .sheet h3{display:inline-block;background:#0d0d0d;color:#e8c766;border-radius:8px;
+    padding:4px 12px;font-family:var(--display);font-size:24px;font-weight:600;
+    letter-spacing:.04em;text-transform:uppercase;line-height:1.25;margin:0;max-width:100%}
+  .division-list{list-style:none;margin:12px 0 0;padding:0;border:1px solid #e2d7bd;
+    border-radius:12px;overflow:hidden}
+  .division-list li{display:flex;align-items:stretch;justify-content:space-between;gap:12px;background:#fff}
+  .division-list li:nth-child(odd){background:#f7f1de}
+  .division-list .day{display:flex;align-items:center;background:#0d0d0d;color:#e8c766;
+    font-weight:700;padding:10px 16px}
+  .division-list .muscle{display:flex;align-items:center;padding:10px 16px;font-weight:500;text-align:right}
+  .notes{white-space:pre-wrap;line-height:1.65;margin:12px 0 0}
+  .table-wrap{margin-top:12px;border:1px solid #e2d7bd;border-radius:12px;overflow-x:auto}
+  .sheet table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}
+  .sheet th{background:#0d0d0d;color:#e8c766;font-weight:700;padding:10px 8px;white-space:nowrap}
+  .sheet th:first-child{padding-left:12px}.sheet th:last-child{padding-right:12px}
+  .sheet td{padding:10px 8px;vertical-align:top;font-variant-numeric:tabular-nums}
+  .sheet td:first-child{padding-left:12px;font-weight:600}
+  .sheet td:last-child{padding-right:12px}
+  .sheet tbody tr:nth-child(even){background:#f7f1de}
+  .sheet-foot{margin:32px 0 0;display:flex;align-items:center;gap:6px;font-size:12px;color:#6f6755}
+  .detail-actions{display:grid;gap:10px;margin-top:20px}
+  .detail-actions .btn{border-radius:16px;padding:14px 16px}
+  .delete-box{border:1px solid var(--danger);background:var(--red-bg);border-radius:16px;
+    padding:16px;text-align:center}
+  .delete-box p{margin:0;font-weight:700}
+  .delete-box .sub{margin-top:4px;font-size:14px;font-weight:400;color:var(--dim)}
+  .delete-box .row{display:flex;justify-content:center;gap:8px;margin-top:12px}
+  .btn-delete{color:var(--danger);font-weight:600;display:inline-flex;align-items:center;
+    justify-content:center;gap:8px;padding:12px}
+  /* ---------- conta ---------- */
+  .account-card{margin-top:12px}
+  .account-card .hint{margin-top:10px}
+  .login-reset-btn{display:block;width:100%;margin-top:14px;padding:10px 12px;
+    color:#e8c766;font-weight:700;font-size:16px;text-decoration:underline;
+    text-underline-offset:3px;text-align:center}
+  .login .btn-line{background:transparent;border-color:rgba(255,255,255,.35);color:#f7f3e8}
+  .pdf-note{display:flex;align-items:center;justify-content:center;gap:6px;
+    font-size:12px;color:var(--dim);text-align:center;margin:0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+/* ============================================================
+   App de Alunos e Treinos — versão web (localStorage)
+   Todos os dados ficam salvos apenas neste navegador/aparelho.
+   ============================================================ */
+var DB_KEY = "wo_alunos_treinos_v1";
+var SESSION_KEY = "wo_alunos_treinos_session";
+var DEFAULT_EBOOK_LINK = "https://drive.google.com/file/d/1Hmr1S8pPlrzrcm1pG5eBvcgIRKhL0a/view?usp=sharing";
+var WEEK_DAYS = ["Segunda-feira","Terça-feira","Quarta-feira","Quinta-feira","Sexta-feira","Sábado","Domingo"];
+var TEMPLATE_NOTES = "Todos os dias: 15 flexões ao acordar.\n3x na semana: prancha abdominal 2x de 40 segundos.\nAbdominal na paralela 4x de 15 · Abdominal perna cruzada 4x20 (cada lado).\nPanturrilha em pé máquina 15/12/10/8 aumentando a carga.\n2x na semana: abdominal tradicional 4x de 30 · Panturrilha sentado 2x12/2x8.\n\nSéries de aquecimento e ajuste: carga leve a moderada para lubrificar as articulações e preparar o corpo. Não contam para o volume de treino (usadas só no primeiro exercício).\nSérie válida: carga de trabalho pesada, com alta intensidade. A partir do segundo exercício: 3 séries — 1 com 75% da carga máxima para reconhecimento e 2 séries válidas no máximo desempenho.\nO descanso vale somente nas séries válidas.";
+
+/* ---------------- banco local ---------------- */
+function loadDB(){
+  try{
+    var raw = localStorage.getItem(DB_KEY);
+    if(raw){ var db = JSON.parse(raw); if(db && typeof db === "object") return normalizeDB(db); }
+  }catch(e){}
+  return { account:null, students:[], payments:[] };
+}
+function normalizeDB(db){
+  return {
+    account: db.account || null,
+    students: Array.isArray(db.students) ? db.students : [],
+    payments: Array.isArray(db.payments) ? db.payments : []
+  };
+}
+function saveDB(){ localStorage.setItem(DB_KEY, JSON.stringify(state.db)); }
+var state = {
+  db: loadDB(),
+  view: "login",           // login | alunos | financeiro | form | ficha | conta
+  tab: "ativos",           // ativos | inativos
+  search: "",
+  editingId: null,
+  sheetId: null,
+  finMonth: null,          // "YYYY-MM"
+  msg: "", err: ""
+};
+var loginMode = "login"; /* login | reset (redefinir e-mail e senha) */
+var loginEmailPrefill = "";
+var resetEmailPrefill = "";
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,9); }
+function esc(s){
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+function todayISO(){
+  var d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+}
+function fmtDate(iso){
+  if(!iso) return "—";
+  var p = iso.split("-"); if(p.length !== 3) return iso;
+  return p[2] + "/" + p[1] + "/" + p[0];
+}
+function fmtMoney(cents){
+  return (cents/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+}
+function parseMoney(str){
+  if(str == null) return 0;
+  var s = String(str).replace(/[R$\s]/g,"").replace(/\./g,"").replace(",",".");
+  var n = parseFloat(s);
+  return isNaN(n) || n < 0 ? 0 : Math.round(n*100);
+}
+function moneyInput(cents){
+  if(!cents) return "";
+  return (cents/100).toFixed(2).replace(".",",");
+}
+function addMonth(iso){
+  var p = iso.split("-"); var d = new Date(+p[0], +p[1]-1, +p[2]);
+  d.setMonth(d.getMonth()+1);
+  return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+}
+function monthLabel(ym){
+  var p = ym.split("-");
+  var d = new Date(+p[0], +p[1]-1, 1);
+  return d.toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
+}
+function initials(name){
+  var parts = String(name||"?").trim().split(/\s+/);
+  return ((parts[0]||"?")[0] + (parts.length>1 ? parts[parts.length-1][0] : "")).toUpperCase();
+}
+function isOverdue(s){
+  return s.paymentStatus === "pendente" && s.dueDate && s.dueDate < todayISO();
+}
+function studentById(id){
+  for(var i=0;i<state.db.students.length;i++) if(state.db.students[i].id === id) return state.db.students[i];
+  return null;
+}
+
+/* ---------------- senha (hash no cliente) ---------------- */
+function randomSalt(){
+  var a = new Uint8Array(16); crypto.getRandomValues(a);
+  return Array.prototype.map.call(a,function(b){return b.toString(16).padStart(2,"0");}).join("");
+}
+function hashPassword(password, salt){
+  var data = new TextEncoder().encode(salt + "::" + password);
+  return crypto.subtle.digest("SHA-256", data).then(function(buf){
+    return Array.prototype.map.call(new Uint8Array(buf),function(b){
+      return b.toString(16).padStart(2,"0");
+    }).join("");
+  });
+}
+/* ---------------- renderização ---------------- */
+var app = document.getElementById("app");
+
+function flash(){
+  var h = "";
+  if(state.err) h += '<div class="err" role="alert">' + esc(state.err) + "</div>";
+  if(state.msg) h += '<div class="ok" role="status">' + esc(state.msg) + "</div>";
+  return h;
+}
+function render(){
+  if(state.view === "login" || !state.db.account || !sessionStorage.getItem(SESSION_KEY) && !localStorage.getItem(SESSION_KEY)){
+    if(state.db.account && localStorage.getItem(SESSION_KEY) && state.view !== "login"){
+      /* segue logado */
+    } else { renderLogin(); return; }
+  }
+  if(state.view === "alunos") renderStudents();
+  else if(state.view === "financeiro") renderFinance();
+  else if(state.view === "form") renderForm();
+  else if(state.view === "ficha") renderSheet();
+  else if(state.view === "conta") renderAccount();
+  else renderStudents();
+  window.scrollTo(0,0);
+}
+
+/* ---------------- ícones (traço, estilo Lucide) ---------------- */
+var ICON_PATHS = {
+  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  wallet:'<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>',
+  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  chevron:'<path d="m9 18 6-6-6-6"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  trash:'<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  back:'<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  eye:'<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:'<path d="M10.73 5.08a10.43 10.43 0 0 1 11.21 6.57 1 1 0 0 1 0 .7 10.8 10.8 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2.06 11.65a1 1 0 0 0 0 .7 10.75 10.75 0 0 0 19.88 0"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="m2 2 20 20"/>',
+  dumbbell:'<path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l1.767-1.768a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1 2.828-2.829l2.479-2.479a2 2 0 1 1 2.829 2.828l1.767-1.768a2 2 0 1 1 2.829 2.829z"/>',
+  userPlus:'<path d="M2 21a8 8 0 0 1 13.29-6"/><circle cx="10" cy="8" r="5"/><path d="M16 19h6"/><path d="M19 16v6"/>',
+  dollar:'<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>',
+  pencil:'<path d="M21.17 6.83a4 4 0 1 1-5.66-5.66l-11.28 11.3a2 2 0 0 0-.5.83l-1.17 4.67a.5.5 0 0 0 .62.62l4.67-1.17a2 2 0 0 0 .83-.5z"/>',
+  download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/>',
+  logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  calendar:'<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+  file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  user:'<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  key:'<path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/>',
+  alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'
+};
+function icon(name, size){
+  size = size || 20;
+  return '<svg class="ic" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" ' +
+    'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    (ICON_PATHS[name] || "") + "</svg>";
+}
+function paymentBadge(s){
+  if(s.paymentStatus === "pago")
+    return '<span class="badge pago">' + icon("check",13) + "Pago</span>";
+  var od = isOverdue(s);
+  return '<span class="badge ' + (od ? "vencido" : "pendente") + '">' + (od ? "Vencido" : "Pendente") + "</span>";
+}
+/* registra a mensalidade como paga hoje (mesma ação em Alunos, Financeiro e ficha) */
+function markPaidToday(s){
+  s.paymentStatus = "pago";
+  s.paymentDate = todayISO();
+  if(s.dueDate) s.dueDate = addMonth(s.dueDate <= todayISO() ? todayISO() : s.dueDate);
+  if(s.monthlyFeeCents > 0){
+    state.db.payments.push({ id:uid(), studentId:s.id, studentName:s.name,
+      amountCents:s.monthlyFeeCents, date:todayISO() });
+  }
+  saveDB();
+}
+
+function shell(active, inner, opts){
+  opts = opts || {};
+  var acc = state.db.account || {};
+  var firstName = String(acc.name || "").trim().split(/\s+/)[0] || "";
+  var head = opts.noHead ? "" :
+    '<header class="app-head"><div style="min-width:0;flex:1">' +
+      '<p class="eyebrow">William Oliveira · Treinador</p>' +
+      '<h1 class="hello">Olá, ' + esc(firstName) + "</h1>" +
+    "</div>" +
+    '<div class="head-actions">' +
+    '<button class="btn-account' + (active==="conta" ? " on" : "") + '" id="btn-account" type="button" ' +
+      'aria-label="Abrir minha conta" aria-pressed="' + (active==="conta") + '">' +
+      icon("user",16) + "Conta</button>" +
+    '<button class="btn-logout" id="btn-logout" type="button" aria-label="Sair do app">' +
+      icon("logout",16) + "Sair</button></div></header>";
+  var nav = opts.noNav ? "" :
+    '<nav class="bottomnav" aria-label="Navegação principal"><div class="bottomnav-in">' +
+      '<button type="button" data-nav="alunos" aria-pressed="' + (active==="alunos") + '" class="' +
+        (active==="alunos"?"on":"") + '">' + icon("users",22) + "Alunos</button>" +
+      '<button type="button" data-nav="financeiro" aria-pressed="' + (active==="financeiro") + '" class="' +
+        (active==="financeiro"?"on":"") + '">' + icon("wallet",22) + "Financeiro</button>" +
+    "</div></nav>";
+  app.innerHTML = '<main class="wrap' + (opts.pb0 ? " pb0" : "") + '">' + head + inner + "</main>" + nav;
+  var out = document.getElementById("btn-logout");
+  if(out) out.addEventListener("click", function(){
+    localStorage.removeItem(SESSION_KEY);
+    loginMode = "login";
+    state.view = "login"; state.msg = ""; state.err = "";
+    render();
+  });
+  var accBtn = document.getElementById("btn-account");
+  if(accBtn) accBtn.addEventListener("click", function(){
+    state.view = "conta"; state.msg = ""; state.err = "";
+    render();
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-nav]"), function(b){
+    b.addEventListener("click", function(){
+      state.view = b.getAttribute("data-nav"); state.msg = ""; state.err = "";
+      render();
+    });
+  });
+}
+
+/* ---------------- login ---------------- */
+function isStandalone(){
+  return navigator.standalone === true ||
+    !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+}
+function isIOSDevice(){
+  var ua = navigator.userAgent || "";
+  return /iPhone|iPad|iPod/.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+function installHintHTML(){
+  /* Some depois de instalado (standalone); fora do iPhone não faz sentido. */
+  if(isStandalone() || !isIOSDevice()) return "";
+  return '<p class="install-hint"><b>Instalar como app:</b> no iPhone, abra este endereço no Safari, ' +
+    "toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</p>";
+}
+function renderLogin(){
+  var hasAccount = !!state.db.account;
+  var resetting = hasAccount && loginMode === "reset";
+  var formHtml;
+  if(resetting){
+    formHtml =
+      '<form id="reset-form">' +
+        '<label class="f"><span>Novo e-mail</span>' +
+        '<input type="email" id="rs-email" autocomplete="email" required placeholder="voce@email.com" value="' +
+          esc(resetEmailPrefill || state.db.account.email || "") + '"></label>' +
+        '<label class="f"><span>Nova senha</span><span class="pass-wrap" style="display:block">' +
+        '<input type="password" id="rs-pass" autocomplete="new-password" required minlength="4" ' +
+          'placeholder="Nova senha (mín. 4 caracteres)">' +
+        '<button type="button" class="eye-btn" data-eye="rs-pass" aria-label="Mostrar nova senha">' + icon("eye",20) + "</button>" +
+        "</span></label>" +
+        '<label class="f"><span>Confirmar nova senha</span>' +
+        '<input type="password" id="rs-confirm" autocomplete="new-password" required minlength="4" ' +
+          'placeholder="Repita a nova senha"></label>' +
+        '<button class="btn btn-gold btn-block" type="submit" style="margin-top:8px">' +
+          icon("key",18) + "Redefinir e-mail e senha</button>" +
+        '<button class="btn btn-line btn-block" type="button" id="btn-back-login" style="margin-top:10px">' +
+          "Voltar para entrar</button>" +
+      "</form>" +
+      '<div class="notice"><strong>Conta local neste aparelho:</strong> como não há servidor nem envio de ' +
+      "e-mail de recuperação, a redefinição vale só neste aparelho/navegador. Seus alunos, fichas de treino " +
+      "e pagamentos continuam salvos — só o e-mail e a senha de entrada mudam.</div>";
+  } else {
+    formHtml =
+      '<form id="login-form">' +
+        (hasAccount ? "" :
+          '<label class="f"><span>Seu nome</span>' +
+          '<input type="text" id="li-name" autocomplete="name" required placeholder="Ex.: William Oliveira"></label>') +
+        '<label class="f"><span>E-mail</span>' +
+        '<input type="email" id="li-email" autocomplete="email" required placeholder="voce@email.com" value="' +
+          esc(loginEmailPrefill) + '"></label>' +
+        '<label class="f"><span>Senha</span><span class="pass-wrap" style="display:block">' +
+        '<input type="password" id="li-pass" autocomplete="' + (hasAccount ? "current-password" : "new-password") +
+        '" required minlength="4" placeholder="' + (hasAccount ? "Sua senha" : "Crie uma senha (mín. 4 caracteres)") + '">' +
+        '<button type="button" class="eye-btn" data-eye="li-pass" aria-label="Mostrar senha">' + icon("eye",20) + "</button>" +
+        "</span></label>" +
+        '<button class="btn btn-gold btn-block" type="submit" style="margin-top:8px">' +
+          (hasAccount ? "Entrar" : "Criar conta e entrar") + "</button>" +
+      "</form>" +
+      (hasAccount
+        ? '<button type="button" class="login-reset-btn" id="btn-open-reset">Redefinir e-mail e senha</button>'
+        : "") +
+      '<div class="notice"><strong>Versão web com banco local:</strong> conta, alunos e pagamentos ficam salvos ' +
+      "apenas neste navegador, neste aparelho (localStorage). Nada vai para servidor. " +
+      "Se trocar de aparelho ou limpar o navegador, use o backup em JSON (aba Financeiro) para restaurar.</div>" +
+      installHintHTML() +
+      (hasAccount
+        ? '<p class="hint">Esqueceu a senha ou quer trocar o e-mail? Use “Redefinir e-mail e senha” acima — seus alunos e pagamentos continuam salvos.</p>'
+        : '<p class="hint">Sua conta de treinador fica salva só neste aparelho.</p>');
+  }
+  app.innerHTML =
+    '<div class="login"><main class="login-in">' +
+      '<div>' +
+        '<p class="login-brand">William Oliveira<span>Treinador</span></p>' +
+        '<span class="login-pill">' + icon("dumbbell",14) + "Alunos &amp; Treinos</span>" +
+        "<h1>Sua ficha,<br>seu aluno,<br>" + '<span class="gold">seu caixa.</span></h1>' +
+        '<p class="login-lead">' + (resetting
+          ? "Defina um novo e-mail e uma nova senha para entrar neste aparelho."
+          : hasAccount
+            ? "Entre para ver seus alunos, fichas de treino e mensalidades."
+            : "Primeiro acesso: crie seu login de treinador para começar.") + "</p>" +
+      "</div>" +
+      flash() +
+      formHtml +
+    "</main></div>";
+  Array.prototype.forEach.call(app.querySelectorAll("[data-eye]"), function(btn){
+    btn.addEventListener("click", function(){
+      var pass = document.getElementById(btn.getAttribute("data-eye"));
+      if(!pass) return;
+      var show = pass.type === "password";
+      pass.type = show ? "text" : "password";
+      btn.innerHTML = icon(show ? "eyeOff" : "eye", 20);
+      btn.setAttribute("aria-label", show ? "Ocultar senha" : "Mostrar senha");
+      pass.focus();
+    });
+  });
+  var openReset = document.getElementById("btn-open-reset");
+  if(openReset) openReset.addEventListener("click", function(){
+    resetEmailPrefill = state.db.account ? state.db.account.email : "";
+    loginMode = "reset"; state.err = ""; state.msg = "";
+    renderLogin();
+    var emailInput = document.getElementById("rs-email");
+    if(emailInput) emailInput.focus();
+  });
+  var backLogin = document.getElementById("btn-back-login");
+  if(backLogin) backLogin.addEventListener("click", function(){
+    loginMode = "login"; state.err = ""; state.msg = "";
+    renderLogin();
+  });
+  var resetForm = document.getElementById("reset-form");
+  if(resetForm) resetForm.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    if(!state.db.account){
+      loginMode = "login";
+      state.err = "Ainda não há conta neste aparelho. Crie a conta primeiro.";
+      state.msg = ""; renderLogin(); return;
+    }
+    var email = document.getElementById("rs-email").value.trim().toLowerCase();
+    var pass = document.getElementById("rs-pass").value;
+    var confirm = document.getElementById("rs-confirm").value;
+    resetEmailPrefill = email;
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+      state.err = "Informe um e-mail válido."; state.msg = ""; renderLogin(); return;
+    }
+    if(pass.length < 4){
+      state.err = "A nova senha precisa de pelo menos 4 caracteres."; state.msg = ""; renderLogin(); return;
+    }
+    if(pass !== confirm){
+      state.err = "A confirmação não confere com a nova senha. Nada foi alterado.";
+      state.msg = ""; renderLogin(); return;
+    }
+    var salt = randomSalt();
+    hashPassword(pass, salt).then(function(hash){
+      /* Só as credenciais mudam: alunos, pagamentos e demais dados ficam. */
+      state.db.account.email = email;
+      state.db.account.salt = salt;
+      state.db.account.hash = hash;
+      saveDB();
+      try{ localStorage.removeItem(SESSION_KEY); }catch(e){}
+      try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
+      loginMode = "login";
+      loginEmailPrefill = email;
+      state.view = "login";
+      state.msg = "E-mail e senha redefinidos. Entre com o novo e-mail e a nova senha — " +
+        "seus alunos e pagamentos continuam salvos.";
+      state.err = "";
+      renderLogin();
+    });
+  });
+  var loginForm = document.getElementById("login-form");
+  if(loginForm) loginForm.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    state.err = ""; state.msg = "";
+    var email = document.getElementById("li-email").value.trim().toLowerCase();
+    var pass = document.getElementById("li-pass").value;
+    loginEmailPrefill = email;
+    if(!hasAccount){
+      var name = document.getElementById("li-name").value.trim();
+      if(!name){ state.err = "Informe seu nome."; renderLogin(); return; }
+      var salt = randomSalt();
+      hashPassword(pass, salt).then(function(hash){
+        state.db.account = { name:name, email:email, salt:salt, hash:hash, createdAt:todayISO() };
+        saveDB();
+        localStorage.setItem(SESSION_KEY, "1");
+        state.view = "alunos";
+        state.msg = "Conta criada. Bem-vindo(a), " + name + "!";
+        render();
+      });
+    } else {
+      var acc = state.db.account;
+      if(email !== acc.email){ state.err = "E-mail não confere com a conta salva neste aparelho."; renderLogin(); return; }
+      hashPassword(pass, acc.salt).then(function(hash){
+        if(hash !== acc.hash){ state.err = "Senha incorreta."; renderLogin(); return; }
+        localStorage.setItem(SESSION_KEY, "1");
+        state.view = "alunos";
+        render();
+      });
+    }
+  });
+}
+
+/* ---------------- alunos ---------------- */
+function monthTotals(){
+  var ym = todayISO().slice(0,7);
+  var received = 0;
+  state.db.payments.forEach(function(p){ if((p.date||"").slice(0,7) === ym) received += p.amountCents || 0; });
+  var receivable = 0, overdue = 0;
+  state.db.students.forEach(function(s){
+    if(s.status === "ativo" && s.paymentStatus === "pendente"){
+      receivable += s.monthlyFeeCents || 0;
+      if(isOverdue(s)) overdue++;
+    }
+  });
+  var actives = state.db.students.filter(function(s){ return s.status === "ativo"; }).length;
+  return { received:received, receivable:receivable, overdue:overdue, actives:actives, ym:ym };
+}
+function renderStudents(){
+  var t = monthTotals();
+  var q = state.search.trim().toLowerCase();
+  var list = state.db.students.filter(function(s){
+    var tabOk = state.tab === "ativos" ? s.status === "ativo" : s.status !== "ativo";
+    return tabOk && (!q || s.name.toLowerCase().indexOf(q) !== -1);
+  }).sort(function(a,b){ return a.name.localeCompare(b.name,"pt-BR"); });
+  var nAtivos = state.db.students.filter(function(s){return s.status==="ativo";}).length;
+  var nInativos = state.db.students.length - nAtivos;
+
+  var items = list.map(function(s){
+    var sub = esc(s.objectives || "Sem objetivo definido");
+    if(s.monthlyFeeCents) sub += ' · <span class="tnum">' + fmtMoney(s.monthlyFeeCents) + "/mês</span>";
+    var dateLine = "";
+    if(s.paymentStatus === "pendente" && s.dueDate)
+      dateLine = '<span class="badge-date">vence ' + fmtDate(s.dueDate) + "</span>";
+    else if(s.paymentStatus === "pago" && s.paymentDate)
+      dateLine = '<span class="badge-date">pago em ' + fmtDate(s.paymentDate) + "</span>";
+    var badge = s.status !== "ativo"
+      ? '<span class="badge inativo">Inativo</span>' + dateLine
+      : paymentBadge(s) + dateLine;
+    var foot = (s.status === "ativo" && s.paymentStatus === "pendente")
+      ? '<div class="student-foot"><button type="button" class="mark-paid" data-mark-paid="' + s.id +
+        '" aria-label="Marcar mensalidade de ' + esc(s.name) + ' como paga">' +
+        icon("dollar",18) + "Marcar como pago hoje</button></div>"
+      : "";
+    return '<li class="student-card">' +
+      '<button type="button" class="student-main" data-open="' + s.id +
+        '" aria-label="Abrir ficha de ' + esc(s.name) + '">' +
+        '<span class="avatar" aria-hidden="true">' + esc(initials(s.name)) + "</span>" +
+        '<span class="student-info"><span class="name">' + esc(s.name) + "</span>" +
+        '<span class="sub">' + sub + "</span>" +
+        '<span class="badge-row">' + badge + "</span></span>" +
+        '<span class="chev">' + icon("chevron",20) + "</span>" +
+      "</button>" + foot + "</li>";
+  }).join("");
+
+  shell("alunos",
+    flash() +
+    '<section aria-label="Resumo" class="summary">' +
+      '<div class="sum dark"><b>' + t.actives + "</b><small>Alunos ativos</small></div>" +
+      '<div class="sum"><b class="green">' + fmtMoney(t.received) + "</b><small>Recebido no mês</small></div>" +
+      '<div class="sum"><b class="amber">' + fmtMoney(t.receivable) + "</b><small>A receber</small></div>" +
+    "</section>" +
+    '<button class="btn btn-gold btn-block btn-big" id="btn-add" type="button" style="margin-top:16px">' +
+      icon("userPlus",22) + "Adicionar aluno</button>" +
+    '<div class="seg-pill" role="group" aria-label="Filtrar alunos por status">' +
+      '<button type="button" data-tab="ativos" aria-pressed="' + (state.tab==="ativos") + '" class="' +
+        (state.tab==="ativos"?"on":"") + '">Ativos (' + nAtivos + ")</button>" +
+      '<button type="button" data-tab="inativos" aria-pressed="' + (state.tab==="inativos") + '" class="' +
+        (state.tab==="inativos"?"on":"") + '">Inativos (' + nInativos + ")</button>" +
+    "</div>" +
+    '<div class="search-wrap">' + icon("search",18) +
+      '<input type="search" id="search" placeholder="Buscar aluno…" value="' + esc(state.search) +
+      '" aria-label="Buscar aluno pelo nome"></div>' +
+    (list.length
+      ? '<ul class="students">' + items + "</ul>"
+      : '<div class="empty">' + icon("dumbbell",36) + "<b>" +
+        (q ? "Nenhum aluno encontrado com esse nome."
+          : state.tab === "ativos" ? "Nenhum aluno ativo ainda." : "Nenhum aluno inativo.") + "</b>" +
+        (!q && state.tab === "ativos"
+          ? "<p>Toque em “Adicionar aluno” para preencher a primeira ficha de treino.</p>" : "") +
+        "</div>")
+  );
+  var search = document.getElementById("search");
+  search.addEventListener("input", function(){
+    state.search = search.value;
+    var pos = search.selectionStart;
+    renderStudents();
+    var s2 = document.getElementById("search");
+    s2.focus(); try{ s2.setSelectionRange(pos,pos); }catch(e){}
+  });
+  document.getElementById("btn-add").addEventListener("click", function(){
+    state.editingId = null; state.view = "form"; state.msg=""; state.err=""; render();
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-tab]"), function(b){
+    b.addEventListener("click", function(){ state.tab = b.getAttribute("data-tab"); renderStudents(); });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-open]"), function(b){
+    b.addEventListener("click", function(){
+      state.sheetId = b.getAttribute("data-open"); state.view = "ficha"; state.msg=""; state.err=""; render();
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-mark-paid]"), function(b){
+    b.addEventListener("click", function(){
+      var s = studentById(b.getAttribute("data-mark-paid"));
+      if(!s) return;
+      markPaidToday(s);
+      state.msg = "Mensalidade marcada como paga e registrada no financeiro.";
+      state.err = "";
+      renderStudents();
+    });
+  });
+}
+
+/* ---------------- formulário do aluno ---------------- */
+function emptyExercise(){ return { name:"", sets:"", reps:"", kg:"", rest:"" }; }
+function templateDivision(){
+  return [
+    { day:"Segunda-feira", muscle:"Costas" },
+    { day:"Terça-feira", muscle:"Peito" },
+    { day:"Quarta-feira", muscle:"Perna" },
+    { day:"Sexta-feira", muscle:"Braços" },
+    { day:"Sábado", muscle:"Posterior" }
+  ];
+}
+function templateWorkouts(){
+  return ["Treino A – Costas","Treino B – Peito","Treino C – Inferiores","Treino D – Braços","Treino E – Lower"]
+    .map(function(title){ return { title:title, exercises:[emptyExercise()] }; });
+}
+var draft = null;
+function newDraft(s){
+  if(s){
+    return JSON.parse(JSON.stringify({
+      id:s.id, name:s.name||"", age:s.age||"", weight:s.weight||"", height:s.height||"",
+      objectives:s.objectives||"", professional:s.professional||"", ebookLink:s.ebookLink||"",
+      startDate:s.startDate||"", endDate:s.endDate||"", status:s.status||"ativo",
+      monthlyFee:moneyInput(s.monthlyFeeCents||0), paymentStatus:s.paymentStatus||"pendente",
+      paymentDate:s.paymentDate||todayISO(), dueDate:s.dueDate||"",
+      division:(s.division&&s.division.length)?s.division:templateDivision(),
+      notes:s.notes||"", workouts:(s.workouts&&s.workouts.length)?s.workouts:templateWorkouts()
+    }));
+  }
+  return {
+    id:null, name:"", age:"", weight:"", height:"", objectives:"",
+    professional:(state.db.account ? state.db.account.name : ""),
+    ebookLink:DEFAULT_EBOOK_LINK,
+    startDate:todayISO(), endDate:"", status:"ativo",
+    monthlyFee:"", paymentStatus:"pendente", paymentDate:todayISO(), dueDate:addMonth(todayISO()),
+    division:templateDivision(), notes:TEMPLATE_NOTES, workouts:templateWorkouts()
+  };
+}
+function field(label, inner, hint){
+  return '<label class="f"><span>' + label + "</span>" + inner +
+    (hint ? '<div class="hint">' + hint + "</div>" : "") + "</label>";
+}
+function inp(id, val, attrs){
+  return '<input id="' + id + '" value="' + esc(val) + '" ' + (attrs||"") + ">";
+}
+function renderForm(){
+  var editing = state.editingId ? studentById(state.editingId) : null;
+  if(!draft || draft.id !== (editing ? editing.id : null)) draft = newDraft(editing);
+  var d = draft;
+
+  var divisionHtml = d.division.map(function(item,i){
+    var opts = WEEK_DAYS.map(function(day){
+      return '<option value="' + day + '"' + (day===item.day?" selected":"") + ">" + day + "</option>";
+    }).join("");
+    if(WEEK_DAYS.indexOf(item.day) === -1 && item.day)
+      opts += '<option value="' + esc(item.day) + '" selected>' + esc(item.day) + "</option>";
+    return '<div class="div-row">' +
+      '<select data-div-day="' + i + '" aria-label="Dia da semana ' + (i+1) + '">' + opts + "</select>" +
+      '<input type="text" data-div-muscle="' + i + '" value="' + esc(item.muscle) +
+        '" placeholder="Grupo muscular" aria-label="Grupo muscular do dia ' + (i+1) + '">' +
+      '<button type="button" class="icon-btn bordered" data-div-del="' + i +
+        '" aria-label="Remover dia ' + (i+1) + ' da divisão">' + icon("x",18) + "</button>" +
+    "</div>";
+  }).join("");
+
+  var workoutsHtml = d.workouts.map(function(w,wi){
+    var rows = w.exercises.map(function(ex,ei){
+      var minis = [["sets","Série","4"],["reps","Rep","12/10/8"],["kg","Kg","—"],["rest","Descanso","2min"]]
+        .map(function(c){
+          return "<label><span class=\"mini\">" + c[1] + "</span>" +
+            '<input type="text" data-ex="' + wi + ":" + ei + ":" + c[0] + '" value="' + esc(ex[c[0]]) +
+            '" placeholder="' + c[2] + '" aria-label="' + c[1] + " do exercício " + (ei+1) + '"></label>';
+        }).join("");
+      return '<div class="exercise">' +
+        '<div class="exercise-head">' +
+          '<input type="text" data-ex="' + wi + ":" + ei + ':name" value="' + esc(ex.name) +
+            '" placeholder="Exercício" aria-label="Exercício ' + (ei+1) + ' de ' + esc(w.title || ("treino " + (wi+1))) + '">' +
+          '<button type="button" class="icon-btn bordered" data-ex-del="' + wi + ":" + ei +
+            '" aria-label="Remover exercício ' + (ei+1) + '">' + icon("x",18) + "</button>" +
+        "</div>" +
+        '<div class="ex-grid">' + minis + "</div>" +
+      "</div>";
+    }).join("");
+    return '<div class="workout">' +
+      '<div class="workout-head">' +
+        '<input type="text" data-w-title="' + wi + '" value="' + esc(w.title) +
+          '" placeholder="Treino ' + String.fromCharCode(65+wi) + ' – Grupo" aria-label="Título do treino ' + (wi+1) + '">' +
+        '<button type="button" class="icon-btn" data-w-del="' + wi +
+          '" aria-label="Remover ' + esc(w.title || ("treino " + (wi+1))) + '">' + icon("trash",18) + "</button>" +
+      "</div>" + rows +
+      '<button type="button" class="pill-add" data-ex-add="' + wi + '" style="margin-top:12px" ' +
+        'aria-label="Adicionar exercício em ' + esc(w.title || ("treino " + (wi+1))) + '">' +
+        icon("plus",16) + "Adicionar exercício</button>" +
+    "</div>";
+  }).join("");
+
+  shell("alunos",
+    '<form id="student-form">' +
+    '<div class="page-head">' +
+      '<button type="button" class="back-btn" id="btn-back" aria-label="Voltar">' + icon("back",20) + "</button>" +
+      "<h1>" + (editing ? "Editar aluno" : "Novo aluno") + "</h1>" +
+    "</div>" +
+    '<p class="page-sub">Preencha a ficha como na planilha. Ao salvar, ela vira uma tela organizada pronta para gerar o PDF.</p>' +
+    flash() +
+    '<div class="form-sections">' +
+    '<section aria-label="Dados do aluno"><h2 class="sec-title">Dados do aluno</h2>' +
+      '<div class="grid2" style="margin-top:16px">' +
+        '<div class="span2">' + field("Nome *", inp("f-name", d.name, 'type="text" required placeholder="Nome completo" aria-label="Nome do aluno"')) + "</div>" +
+        field("Idade", inp("f-age", d.age, 'type="number" min="0" max="120" inputmode="numeric" placeholder="Ex.: 32" aria-label="Idade do aluno"')) +
+        field("Peso", inp("f-weight", d.weight, 'type="text" placeholder="Ex.: 82 kg" aria-label="Peso do aluno"')) +
+        field("Altura", inp("f-height", d.height, 'type="text" placeholder="Ex.: 1,78 m" aria-label="Altura do aluno"')) +
+        field("Objetivos", inp("f-objectives", d.objectives, 'type="text" placeholder="Ex.: Hipertrofia" aria-label="Objetivos do aluno"')) +
+        '<div class="span2">' + field("Profissional responsável", inp("f-professional", d.professional, 'type="text" placeholder="Nome do treinador" aria-label="Profissional responsável"')) + "</div>" +
+        '<div class="span2">' + field("Link E-book Saizen", inp("f-ebook", d.ebookLink, 'type="text" inputmode="url" placeholder="https://…" aria-label="Link do e-book"'),
+          "Já vem preenchido com o e-book Saizen padrão — troque se precisar.") + "</div>" +
+        field("Início do treino", inp("f-start", d.startDate, 'type="date" aria-label="Data de início do treino"')) +
+        field("Finalização do treino", inp("f-end", d.endDate, 'type="date" aria-label="Data de finalização do treino"')) +
+        '<div class="span2"><label class="f"><span>Status do aluno</span></label>' +
+          '<div class="seg2" id="seg-status" role="group" aria-label="Status do aluno">' +
+            '<button type="button" data-v="ativo" aria-pressed="' + (d.status==="ativo") + '" class="' + (d.status==="ativo"?"on-ink":"") + '">Ativo</button>' +
+            '<button type="button" data-v="inativo" aria-pressed="' + (d.status!=="ativo") + '" class="' + (d.status!=="ativo"?"on-ink":"") + '">Inativo</button>' +
+          "</div></div>" +
+      "</div>" +
+    "</section>" +
+    '<section aria-label="Mensalidade" class="card"><h2 class="sec-title">Mensalidade</h2>' +
+      '<div class="grid2" style="margin-top:16px">' +
+        field("Valor da mensalidade (R$)", inp("f-fee", d.monthlyFee, 'type="text" inputmode="decimal" placeholder="Ex.: 150,00" aria-label="Valor da mensalidade em reais" class="tnum"')) +
+        field("Vencimento / próximo vencimento", inp("f-due", d.dueDate, 'type="date" aria-label="Data de vencimento da mensalidade"')) +
+        '<div class="span2"><label class="f"><span>O aluno já pagou?</span></label>' +
+          '<div class="seg2" id="seg-pay" role="group" aria-label="Situação do pagamento">' +
+            '<button type="button" data-v="pago" aria-pressed="' + (d.paymentStatus==="pago") + '" class="' + (d.paymentStatus==="pago"?"on-green":"") + '">Já pagou</button>' +
+            '<button type="button" data-v="pendente" aria-pressed="' + (d.paymentStatus!=="pago") + '" class="' + (d.paymentStatus!=="pago"?"on-amber":"") + '">Pendente</button>' +
+          "</div></div>" +
+        field("Data do pagamento", inp("f-paydate", d.paymentDate, 'type="date" aria-label="Data do pagamento"')) +
+      "</div>" +
+      '<p class="hint">' + (d.paymentStatus === "pago"
+        ? "Ao salvar, o valor entra nos recebidos do financeiro."
+        : "O valor fica em “a receber” no financeiro até ser marcado como pago.") + "</p>" +
+    "</section>" +
+    '<section aria-label="Divisão semanal"><h2 class="sec-title">Divisão de treino</h2>' +
+      '<div style="margin-top:16px">' + divisionHtml + "</div>" +
+      '<button type="button" class="pill-add" id="btn-div-add" style="margin-top:4px">' +
+        icon("plus",16) + "Adicionar dia</button>" +
+    "</section>" +
+    '<section aria-label="Observações e orientações"><h2 class="sec-title">Observações e orientações</h2>' +
+      '<textarea id="f-notes" rows="8" style="margin-top:16px;min-height:176px" aria-label="Observações e orientações gerais" ' +
+      'placeholder="Orientações gerais: flexões ao acordar, prancha, abdominais, panturrilha, série válida, descanso…">' +
+      esc(d.notes) + "</textarea>" +
+    "</section>" +
+    '<section aria-label="Treinos"><h2 class="sec-title">Treinos</h2>' +
+      '<div style="margin-top:16px">' + workoutsHtml + "</div>" +
+      '<button type="button" class="pill-add" id="btn-w-add">' + icon("plus",16) + "Adicionar treino</button>" +
+    "</section>" +
+    "</div>" +
+    '<div class="sticky-save">' +
+      '<button type="submit" class="btn btn-gold btn-block btn-big">' +
+        (editing ? "Salvar alterações" : "Salvar aluno e ver a ficha") + "</button>" +
+    "</div>" +
+    "</form>",
+    { noHead:true, noNav:true, pb0:true }
+  );
+
+  function syncDraft(){
+    d.name = document.getElementById("f-name").value;
+    d.age = document.getElementById("f-age").value;
+    d.weight = document.getElementById("f-weight").value;
+    d.height = document.getElementById("f-height").value;
+    d.objectives = document.getElementById("f-objectives").value;
+    d.professional = document.getElementById("f-professional").value;
+    d.ebookLink = document.getElementById("f-ebook").value;
+    d.startDate = document.getElementById("f-start").value;
+    d.endDate = document.getElementById("f-end").value;
+    d.monthlyFee = document.getElementById("f-fee").value;
+    d.paymentDate = document.getElementById("f-paydate").value;
+    d.dueDate = document.getElementById("f-due").value;
+    d.notes = document.getElementById("f-notes").value;
+    Array.prototype.forEach.call(app.querySelectorAll("[data-div-day]"), function(el){
+      d.division[+el.getAttribute("data-div-day")].day = el.value;
+    });
+    Array.prototype.forEach.call(app.querySelectorAll("[data-div-muscle]"), function(el){
+      d.division[+el.getAttribute("data-div-muscle")].muscle = el.value;
+    });
+    Array.prototype.forEach.call(app.querySelectorAll("[data-w-title]"), function(el){
+      d.workouts[+el.getAttribute("data-w-title")].title = el.value;
+    });
+    Array.prototype.forEach.call(app.querySelectorAll("[data-ex]"), function(el){
+      var p = el.getAttribute("data-ex").split(":");
+      d.workouts[+p[0]].exercises[+p[1]][p[2]] = el.value;
+    });
+  }
+  function seg(id, key){
+    Array.prototype.forEach.call(document.querySelectorAll("#" + id + " button"), function(b){
+      b.addEventListener("click", function(){
+        syncDraft(); d[key] = b.getAttribute("data-v"); renderForm();
+      });
+    });
+  }
+  seg("seg-status","status"); seg("seg-pay","paymentStatus");
+
+  document.getElementById("btn-back").addEventListener("click", function(){
+    draft = null;
+    state.view = editing ? "ficha" : "alunos";
+    if(editing) state.sheetId = editing.id;
+    state.err=""; state.msg=""; render();
+  });
+  document.getElementById("btn-div-add").addEventListener("click", function(){
+    syncDraft(); d.division.push({ day:"Segunda-feira", muscle:"" }); renderForm();
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-div-del]"), function(b){
+    b.addEventListener("click", function(){
+      syncDraft(); d.division.splice(+b.getAttribute("data-div-del"),1); renderForm();
+    });
+  });
+  document.getElementById("btn-w-add").addEventListener("click", function(){
+    syncDraft();
+    var letters = "ABCDEFGHIJ";
+    d.workouts.push({ title:"Treino " + (letters[d.workouts.length] || (d.workouts.length+1)) + " – ", exercises:[emptyExercise()] });
+    renderForm();
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-w-del]"), function(b){
+    b.addEventListener("click", function(){
+      syncDraft(); d.workouts.splice(+b.getAttribute("data-w-del"),1); renderForm();
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-ex-add]"), function(b){
+    b.addEventListener("click", function(){
+      syncDraft(); d.workouts[+b.getAttribute("data-ex-add")].exercises.push(emptyExercise()); renderForm();
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-ex-del]"), function(b){
+    b.addEventListener("click", function(){
+      syncDraft();
+      var p = b.getAttribute("data-ex-del").split(":");
+      d.workouts[+p[0]].exercises.splice(+p[1],1);
+      if(d.workouts[+p[0]].exercises.length === 0) d.workouts[+p[0]].exercises.push(emptyExercise());
+      renderForm();
+    });
+  });
+
+  document.getElementById("student-form").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    syncDraft();
+    if(!d.name.trim()){ state.err = "Informe o nome do aluno para salvar a ficha."; renderForm(); return; }
+    var feeCents = parseMoney(d.monthlyFee);
+    var student = {
+      id: editing ? editing.id : uid(),
+      name: d.name.trim(), age: d.age, weight: d.weight.trim(), height: d.height.trim(),
+      objectives: d.objectives.trim(), professional: d.professional.trim(),
+      ebookLink: d.ebookLink.trim(), startDate: d.startDate, endDate: d.endDate,
+      status: d.status, monthlyFeeCents: feeCents, paymentStatus: d.paymentStatus,
+      paymentDate: d.paymentDate, dueDate: d.dueDate,
+      division: d.division.filter(function(x){ return x.day.trim() || x.muscle.trim(); }),
+      notes: d.notes.trim(),
+      workouts: d.workouts.map(function(w){
+        return { title:w.title.trim(), exercises:w.exercises.filter(function(ex){
+          return ex.name.trim() || ex.sets.trim() || ex.reps.trim() || ex.kg.trim() || ex.rest.trim();
+        })};
+      }).filter(function(w){ return w.title || w.exercises.length; }),
+      updatedAt: todayISO()
+    };
+    if(editing){
+      var i = state.db.students.indexOf(editing);
+      state.db.students[i] = student;
+    } else {
+      state.db.students.push(student);
+    }
+    /* registra o recebimento no financeiro (sem duplicar) */
+    if(student.paymentStatus === "pago" && feeCents > 0){
+      var payDate = student.paymentDate || todayISO();
+      var exists = state.db.payments.some(function(p){
+        return p.studentId === student.id && p.date === payDate && p.amountCents === feeCents;
+      });
+      if(!exists){
+        state.db.payments.push({ id:uid(), studentId:student.id, studentName:student.name,
+          amountCents:feeCents, date:payDate });
+      }
+    }
+    saveDB();
+    draft = null;
+    state.sheetId = student.id;
+    state.view = "ficha";
+    state.msg = "Aluno salvo neste aparelho. Ficha pronta para gerar o PDF.";
+    state.err = "";
+    render();
+  });
+}
+
+/* ---------------- ficha do aluno ---------------- */
+var confirmDeleteStudent = false;
+function renderSheet(){
+  var s = studentById(state.sheetId);
+  if(!s){ state.view = "alunos"; renderStudents(); return; }
+  var facts = [
+    ["Idade", s.age ? s.age + " anos" : "—"],
+    ["Peso", s.weight || "—"],
+    ["Altura", s.height || "—"],
+    ["Início", fmtDate(s.startDate)],
+    ["Finalização", fmtDate(s.endDate)],
+    [s.paymentStatus === "pago" ? "Pago em" : "Vencimento",
+      fmtDate(s.paymentStatus === "pago" ? s.paymentDate : s.dueDate)]
+  ].map(function(f){
+    return '<div class="fact"><small>' + f[0] + "</small><b>" + esc(f[1]) + "</b></div>";
+  }).join("");
+
+  var division = (s.division||[]).filter(function(x){ return x.day.trim() || x.muscle.trim(); });
+  var divisionHtml = division.length
+    ? '<section aria-label="Divisão de treino"><h3>Divisão de treino</h3>' +
+      '<ul class="division-list">' + division.map(function(x){
+        return '<li><span class="day">' + esc(x.day) + '</span><span class="muscle">' + esc(x.muscle) + "</span></li>";
+      }).join("") + "</ul></section>"
+    : "";
+
+  var workouts = (s.workouts||[]).filter(function(w){
+    return w.title.trim() || w.exercises.some(function(e){ return e.name.trim(); });
+  });
+  var workoutsHtml = workouts.map(function(w, wi){
+    var exercises = w.exercises.filter(function(e){ return e.name.trim(); });
+    var body = exercises.length
+      ? '<div class="table-wrap"><table><thead><tr><th scope="col">Exercício</th><th scope="col">Série</th>' +
+        '<th scope="col">Rep</th><th scope="col">Kg</th><th scope="col">Descanso</th></tr></thead><tbody>' +
+        exercises.map(function(ex){
+          return "<tr><td>" + esc(ex.name) + "</td><td>" + esc(ex.sets || "—") + "</td><td>" +
+            esc(ex.reps || "—") + "</td><td>" + esc(ex.kg || "—") + "</td><td>" +
+            esc(ex.rest || "—") + "</td></tr>";
+        }).join("") + "</tbody></table></div>"
+      : '<p class="hint" style="color:#6f6755">Sem exercícios cadastrados.</p>';
+    return '<section aria-label="' + esc(w.title || ("Treino " + (wi+1))) + '"><h3>' +
+      esc(w.title || ("Treino " + (wi+1))) + "</h3>" + body + "</section>";
+  }).join("");
+
+  var objLine = "";
+  if(s.objectives || s.professional){
+    objLine = '<p class="sheet-obj">' +
+      (s.objectives ? "Objetivo: " + esc(s.objectives) : "") +
+      (s.objectives && s.professional ? " · " : "") +
+      (s.professional ? "Profissional: " + esc(s.professional) : "") + "</p>";
+  }
+
+  shell("alunos",
+    '<div class="page-head">' +
+      '<button type="button" class="back-btn" id="btn-back" aria-label="Voltar para a lista de alunos">' + icon("back",20) + "</button>" +
+      "<h1>Ficha do aluno</h1>" +
+    "</div>" +
+    '<div class="sheet-actions">' +
+      '<button type="button" class="btn btn-line" id="btn-edit">' + icon("pencil",17) + "Editar</button>" +
+      '<button type="button" class="btn btn-ink" id="btn-pdf">' + icon("download",17) + "Gerar PDF</button>" +
+      '<button type="button" class="btn btn-gold" id="btn-share">' + icon("share",17) + "Compartilhar</button>" +
+    "</div>" +
+    flash() +
+    '<article class="sheet">' +
+      '<header class="sheet-head">' +
+        '<p class="sheet-eyebrow">William Oliveira · Treinador</p>' +
+        '<p class="sheet-eyebrow2">Ficha de treino</p>' +
+        "<h2>" + esc(s.name) + "</h2>" + objLine +
+        '<div class="sheet-badges">' +
+          '<span class="badge ' + (s.status === "ativo" ? "ativo" : "inativo-sheet") + '">' +
+            (s.status === "ativo" ? "Aluno ativo" : "Aluno inativo") + "</span>" +
+          paymentBadge(s) +
+          (s.monthlyFeeCents ? '<span class="badge fee">Mensalidade ' + fmtMoney(s.monthlyFeeCents) + "</span>" : "") +
+        "</div>" +
+      "</header>" +
+      '<div class="gold-bar" aria-hidden="true"></div>' +
+      '<div class="sheet-body">' +
+        '<div class="facts">' + facts + "</div>" +
+        (s.ebookLink
+          ? '<p class="ebook"><span class="chip">Link E-book Saizen</span>' +
+            '<a href="' + esc(s.ebookLink) + '" target="_blank" rel="noopener noreferrer">' + esc(s.ebookLink) + "</a></p>"
+          : "") +
+        divisionHtml +
+        (s.notes && s.notes.trim()
+          ? '<section aria-label="Observações e orientações"><h3>Observações e orientações</h3>' +
+            '<p class="notes">' + esc(s.notes.trim()) + "</p></section>"
+          : "") +
+        workoutsHtml +
+        '<p class="sheet-foot">' + icon("calendar",14) +
+          "<span>Treino de " + fmtDate(s.startDate) + " a " + fmtDate(s.endDate) +
+          (s.professional ? " · " + esc(s.professional) : "") + "</span></p>" +
+      "</div>" +
+    "</article>" +
+    '<div class="detail-actions">' +
+      '<button type="button" class="btn btn-line btn-block" id="btn-toggle-pay">' + icon("dollar",19) +
+        (s.paymentStatus === "pago" ? "Marcar mensalidade como pendente" : "Marcar mensalidade como paga hoje") +
+      "</button>" +
+      '<button type="button" class="btn btn-line btn-block" id="btn-toggle-status">' + icon("users",19) +
+        (s.status === "ativo" ? "Inativar aluno" : "Reativar aluno") +
+      "</button>" +
+      (confirmDeleteStudent
+        ? '<div class="delete-box"><p>Excluir ' + esc(s.name) + ' de vez?</p>' +
+          '<p class="sub">A ficha e os pagamentos dele serão apagados.</p>' +
+          '<div class="row"><button type="button" class="btn-remove" id="btn-del-yes">Sim, excluir</button>' +
+          '<button type="button" class="btn-cancel" id="btn-del-no">Cancelar</button></div></div>'
+        : '<button type="button" class="btn-delete" id="btn-del">' + icon("trash",18) + "Excluir aluno</button>") +
+      '<p class="pdf-note">' + icon("file",14) +
+        "<span>O PDF sai organizado igual a esta ficha, pronto para enviar ao aluno.</span></p>" +
+    "</div>",
+    { noHead:true, noNav:true }
+  );
+  document.getElementById("btn-back").addEventListener("click", function(){
+    confirmDeleteStudent = false;
+    state.view = "alunos"; state.msg=""; state.err=""; render();
+  });
+  document.getElementById("btn-edit").addEventListener("click", function(){
+    confirmDeleteStudent = false;
+    state.editingId = s.id; draft = null; state.view = "form"; state.msg=""; state.err=""; render();
+  });
+  document.getElementById("btn-pdf").addEventListener("click", function(){ downloadPDF(s); });
+  document.getElementById("btn-share").addEventListener("click", function(){ sharePDF(s); });
+  document.getElementById("btn-toggle-pay").addEventListener("click", function(){
+    if(s.paymentStatus === "pago"){
+      s.paymentStatus = "pendente";
+      saveDB();
+      state.msg = "Mensalidade voltou para pendente (a receber).";
+    } else {
+      markPaidToday(s);
+      state.msg = "Mensalidade marcada como paga e registrada nos recebidos.";
+    }
+    state.err = ""; renderSheet();
+  });
+  document.getElementById("btn-toggle-status").addEventListener("click", function(){
+    s.status = s.status === "ativo" ? "inativo" : "ativo";
+    saveDB();
+    state.msg = s.status === "ativo" ? "Aluno reativado." : "Aluno marcado como inativo.";
+    state.err = ""; renderSheet();
+  });
+  var delBtn = document.getElementById("btn-del");
+  if(delBtn) delBtn.addEventListener("click", function(){
+    confirmDeleteStudent = true; renderSheet();
+  });
+  var delNo = document.getElementById("btn-del-no");
+  if(delNo) delNo.addEventListener("click", function(){
+    confirmDeleteStudent = false; renderSheet();
+  });
+  var delYes = document.getElementById("btn-del-yes");
+  if(delYes) delYes.addEventListener("click", function(){
+    state.db.students = state.db.students.filter(function(x){ return x.id !== s.id; });
+    state.db.payments = state.db.payments.filter(function(p){ return p.studentId !== s.id; });
+    saveDB(); confirmDeleteStudent = false; draft = null;
+    state.view = "alunos"; state.msg = "Aluno excluído."; state.err = "";
+    render();
+  });
+}
+
+/* ---------------- PDF (jsPDF) ---------------- */
+function buildPDF(s){
+  return Promise.resolve().then(function(){
+    if(!window.jspdf) throw new Error("Biblioteca de PDF não carregou. Feche e abra o app e tente de novo.");
+    var doc = new window.jspdf.jsPDF({ unit:"mm", format:"a4" });
+    var W = 210, M = 16, y = 0;
+    var GOLD = [201,162,39], GOLD_SOFT = [232,199,102], BLACK = [13,13,13], DIM = [111,106,94];
+    function ensure(space){
+      if(y + space > 282){ doc.addPage(); y = 16; }
+    }
+    function sectionTitle(text){
+      ensure(14);
+      doc.setFillColor(BLACK[0],BLACK[1],BLACK[2]);
+      doc.roundedRect(M, y, W-2*M, 9, 2, 2, "F");
+      doc.setTextColor(GOLD_SOFT[0],GOLD_SOFT[1],GOLD_SOFT[2]);
+      doc.setFont("helvetica","bold"); doc.setFontSize(10.5);
+      doc.text(text.toUpperCase(), M+4, y+6.2);
+      y += 14;
+      doc.setTextColor(23,23,23);
+    }
+    /* cabeçalho preto */
+    doc.setFillColor(BLACK[0],BLACK[1],BLACK[2]);
+    doc.rect(0,0,W,34,"F");
+    doc.setFillColor(GOLD[0],GOLD[1],GOLD[2]);
+    doc.rect(0,34,W,1.4,"F");
+    doc.setTextColor(255,255,255);
+    doc.setFont("helvetica","bold"); doc.setFontSize(17);
+    doc.text(s.name || "Aluno", M, 15);
+    doc.setTextColor(GOLD_SOFT[0],GOLD_SOFT[1],GOLD_SOFT[2]);
+    doc.setFontSize(10);
+    doc.text("WILLIAM OLIVEIRA — TREINADOR", M, 22);
+    doc.setTextColor(207,201,184); doc.setFont("helvetica","normal"); doc.setFontSize(9);
+    doc.text("Ficha de treino · " + fmtDate(todayISO()), M, 28);
+    y = 44;
+
+    var facts = [
+      ["Idade", s.age ? s.age + " anos" : "—"], ["Peso", s.weight || "—"], ["Altura", s.height || "—"],
+      ["Objetivos", s.objectives || "—"], ["Profissional responsável", s.professional || "—"],
+      ["Início", fmtDate(s.startDate)], ["Finalização", fmtDate(s.endDate)],
+      ["Mensalidade", s.monthlyFeeCents ? fmtMoney(s.monthlyFeeCents) : "—"],
+      ["Pagamento", s.paymentStatus === "pago"
+        ? "Pago" + (s.paymentDate ? " em " + fmtDate(s.paymentDate) : "")
+        : "Pendente" + (s.dueDate ? " · vence " + fmtDate(s.dueDate) : "")]
+    ];
+    doc.setFontSize(10.5);
+    facts.forEach(function(f){
+      ensure(7);
+      doc.setFont("helvetica","bold"); doc.setTextColor(DIM[0],DIM[1],DIM[2]);
+      doc.text(f[0] + ":", M, y);
+      doc.setFont("helvetica","normal"); doc.setTextColor(23,23,23);
+      var lines = doc.splitTextToSize(String(f[1]), W-2*M-52);
+      doc.text(lines, M+52, y);
+      y += Math.max(6, lines.length*5.2);
+    });
+    if(s.ebookLink){
+      y += 2; ensure(12);
+      doc.setFont("helvetica","bold"); doc.setTextColor(DIM[0],DIM[1],DIM[2]);
+      doc.text("Link E-book Saizen:", M, y); y += 5.5;
+      doc.setFont("helvetica","normal"); doc.setTextColor(138,109,16);
+      var el = doc.splitTextToSize(s.ebookLink, W-2*M);
+      doc.text(el, M, y); y += el.length*5.2 + 3;
+      doc.setTextColor(23,23,23);
+    }
+
+    var division = (s.division||[]).filter(function(x){ return x.day.trim() || x.muscle.trim(); });
+    if(division.length){
+      y += 3; sectionTitle("Divisão de treino");
+      division.forEach(function(x){
+        ensure(7);
+        doc.setFont("helvetica","bold"); doc.setFontSize(10.5);
+        doc.text(x.day, M, y);
+        doc.setFont("helvetica","normal");
+        doc.text(x.muscle, M+52, y);
+        doc.setDrawColor(227,222,210); doc.line(M, y+2, W-M, y+2);
+        y += 7;
+      });
+    }
+
+    (s.workouts||[]).forEach(function(w){
+      if(!w.exercises.length) return;
+      y += 3; sectionTitle(w.title || "Treino");
+      var cols = [[M,"Exercício",86],[M+88,"Série",20],[M+110,"Rep",20],[M+132,"Kg",20],[M+154,"Descanso",24]];
+      ensure(9);
+      doc.setFont("helvetica","bold"); doc.setFontSize(8.5); doc.setTextColor(DIM[0],DIM[1],DIM[2]);
+      cols.forEach(function(c){ doc.text(c[1].toUpperCase(), c[0], y); });
+      doc.setDrawColor(GOLD[0],GOLD[1],GOLD[2]); doc.setLineWidth(0.6);
+      doc.line(M, y+2, W-M, y+2); doc.setLineWidth(0.2);
+      y += 8;
+      doc.setFontSize(10.5); doc.setTextColor(23,23,23);
+      w.exercises.forEach(function(ex){
+        var nameLines = doc.splitTextToSize(ex.name || "—", 84);
+        ensure(Math.max(7, nameLines.length*5.2+2));
+        doc.setFont("helvetica","normal");
+        doc.text(nameLines, cols[0][0], y);
+        doc.text(String(ex.sets||"—"), cols[1][0], y);
+        doc.text(String(ex.reps||"—"), cols[2][0], y);
+        doc.text(String(ex.kg||"—"), cols[3][0], y);
+        doc.text(String(ex.rest||"—"), cols[4][0], y);
+        y += Math.max(7, nameLines.length*5.2+2);
+        doc.setDrawColor(227,222,210); doc.line(M, y-4.5, W-M, y-4.5);
+      });
+    });
+
+    if(s.notes){
+      y += 3; sectionTitle("Observações e orientações");
+      doc.setFont("helvetica","normal"); doc.setFontSize(10.5);
+      s.notes.split("\n").forEach(function(par){
+        if(!par.trim()){ y += 3; return; }
+        var lines = doc.splitTextToSize(par, W-2*M);
+        lines.forEach(function(line){
+          ensure(6); doc.text(line, M, y); y += 5.4;
+        });
+      });
+    }
+    return doc;
+  });
+}
+function pdfFileName(s){
+  return "ficha-" + (s.name||"aluno").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") + ".pdf";
+}
+function downloadPDF(s){
+  buildPDF(s).then(function(doc){ doc.save(pdfFileName(s)); })
+  .catch(function(e){ state.err = e.message; renderSheet(); });
+}
+function sharePDF(s){
+  buildPDF(s).then(function(doc){
+    var blob = doc.output("blob");
+    var file = new File([blob], pdfFileName(s), { type:"application/pdf" });
+    if(navigator.canShare && navigator.canShare({ files:[file] })){
+      return navigator.share({ files:[file], title:"Ficha de " + s.name,
+        text:"Ficha de treino de " + s.name + " — William Oliveira Treinador" });
+    }
+    doc.save(pdfFileName(s));
+    state.msg = "Este aparelho não compartilha arquivo direto aqui — o PDF foi baixado, é só anexar onde quiser.";
+    renderSheet();
+  }).catch(function(e){
+    if(e && e.name === "AbortError") return;
+    state.err = (e && e.message) || "Não foi possível compartilhar o PDF.";
+    renderSheet();
+  });
+}
+
+/* ---------------- backup ---------------- */
+function downloadBackup(){
+  var payload = {
+    app:"app-de-alunos-e-treinos-web", version:1, exportedAt:new Date().toISOString(),
+    account:state.db.account, students:state.db.students, payments:state.db.payments
+  };
+  var blob = new Blob([JSON.stringify(payload,null,2)], { type:"application/json" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "backup-alunos-treinos-" + todayISO() + ".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+}
+
+/* ---------------- financeiro ---------------- */
+var confirmDeletePayId = null;
+function shortMonthLabel(ym){
+  var p = ym.split("-");
+  var names = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+  return (names[+p[1]-1] || p[1]) + "/" + p[0];
+}
+function renderFinance(){
+  if(!state.finMonth) state.finMonth = todayISO().slice(0,7);
+  var ym = state.finMonth;
+  var receivedList = state.db.payments
+    .filter(function(p){ return (p.date||"").slice(0,7) === ym; })
+    .sort(function(a,b){ return (b.date||"").localeCompare(a.date||""); });
+  var received = receivedList.reduce(function(a,p){ return a + (p.amountCents||0); }, 0);
+  var receivableList = state.db.students
+    .filter(function(s){ return s.status === "ativo" && s.paymentStatus === "pendente"; })
+    .sort(function(a,b){ return (a.dueDate||"9999").localeCompare(b.dueDate||"9999"); });
+  var receivable = receivableList.reduce(function(a,s){ return a + (s.monthlyFeeCents||0); }, 0);
+  var overdueCount = receivableList.filter(isOverdue).length;
+  var history = state.db.payments.slice()
+    .sort(function(a,b){ return (b.date||"").localeCompare(a.date||""); }).slice(0,30);
+
+  function payRow(p, withDelete){
+    var action = "";
+    if(withDelete){
+      action = confirmDeletePayId === p.id
+        ? '<span class="confirm-row">' +
+            '<button type="button" class="btn-remove" data-del-pay-yes="' + p.id +
+              '" aria-label="Confirmar remoção do pagamento de ' + esc(p.studentName) + '">Remover</button>' +
+            '<button type="button" class="btn-cancel" data-del-pay-no="1" aria-label="Cancelar remoção">Voltar</button>' +
+          "</span>"
+        : '<button type="button" class="icon-btn" data-del-pay="' + p.id +
+            '" aria-label="Remover pagamento de ' + esc(p.studentName) + '">' + icon("trash",18) + "</button>";
+    }
+    return '<div class="pay-row"><span class="check-circle">' + icon("check",18) + "</span>" +
+      '<span class="info"><b>' + esc(p.studentName) + "</b><span>Pago em " + fmtDate(p.date) + "</span></span>" +
+      '<span class="pay-amount">' + fmtMoney(p.amountCents) + "</span>" + action + "</div>";
+  }
+
+  shell("financeiro",
+    '<section aria-label="Totais financeiros" class="fin-totals">' +
+      '<div class="fin-total dark"><small>Recebido em ' + esc(shortMonthLabel(ym)) + "</small>" +
+        "<b>" + fmtMoney(received) + "</b><span>" + receivedList.length +
+        (receivedList.length === 1 ? " pagamento" : " pagamentos") + "</span></div>" +
+      '<div class="fin-total"><small>A receber</small>' +
+        '<b class="amber">' + fmtMoney(receivable) + "</b><span>" + receivableList.length +
+        (receivableList.length === 1 ? " aluno pendente" : " alunos pendentes") +
+        (overdueCount ? ' · <span class="danger">' + overdueCount +
+          (overdueCount === 1 ? " vencido" : " vencidos") + "</span>" : "") + "</span></div>" +
+    "</section>" +
+    flash() +
+
+    '<section class="block" aria-label="A receber"><h2 class="sec-title">A receber</h2>' +
+      (receivableList.length
+        ? '<ul class="fin-list">' + receivableList.map(function(s){
+            var od = isOverdue(s);
+            return '<li class="fin-card"><div class="fin-card-top">' +
+              '<button type="button" class="info" data-open="' + s.id +
+                '" aria-label="Abrir ficha de ' + esc(s.name) + '"><b>' + esc(s.name) + "</b>" +
+                '<span class="' + (od ? "over" : "") + '">' +
+                (s.dueDate ? (od ? "Venceu em " : "Vence em ") + fmtDate(s.dueDate) : "Sem data de vencimento") +
+                "</span></button>" +
+              '<span class="fin-amount">' + fmtMoney(s.monthlyFeeCents||0) + "</span></div>" +
+              '<button type="button" class="btn btn-green-soft recebi" data-mark-paid="' + s.id +
+                '" aria-label="Registrar pagamento de ' + esc(s.name) + '">' +
+                icon("check",18) + "Recebi hoje</button></li>";
+          }).join("") + "</ul>"
+        : '<p class="empty-note">Nenhuma mensalidade pendente. Todos os alunos ativos estão em dia.</p>') +
+    "</section>" +
+
+    '<section class="block" aria-label="Recebidos"><div class="sec-head">' +
+      '<h2 class="sec-title">Recebidos</h2>' +
+      '<div class="month-nav"><span class="lbl">Período</span>' +
+        '<button type="button" class="icon-btn bordered" id="fin-prev" aria-label="Mês anterior">' +
+          '<span style="transform:scaleX(-1);display:flex">' + icon("chevron",18) + "</span></button>" +
+        '<span class="lbl" style="text-transform:capitalize">' + esc(monthLabel(ym)) + "</span>" +
+        '<button type="button" class="icon-btn bordered" id="fin-next" aria-label="Próximo mês">' +
+          icon("chevron",18) + "</button>" +
+      "</div></div>" +
+      (receivedList.length
+        ? '<div class="pay-card">' + receivedList.map(function(p){ return payRow(p,true); }).join("") + "</div>"
+        : '<p class="empty-note">Nenhum pagamento recebido neste mês. Marque uma mensalidade como paga para ela aparecer aqui.</p>') +
+    "</section>" +
+
+    '<section class="block" aria-label="Histórico de pagamentos"><h2 class="sec-title">Histórico de pagamentos</h2>' +
+      (history.length
+        ? '<div class="pay-card">' + history.map(function(p){ return payRow(p,false); }).join("") + "</div>"
+        : '<p class="empty-note">O histórico aparece aqui conforme as mensalidades forem pagas.</p>') +
+    "</section>" +
+
+    '<section class="block" aria-label="Backup dos dados"><h2 class="sec-title">Backup dos dados</h2>' +
+      '<div class="card" style="margin-top:12px">' +
+        '<p class="hint" style="margin-top:0">Como os dados ficam só neste navegador, exporte o backup de vez em quando. ' +
+        "Para trocar de aparelho: exporte aqui e importe no outro.</p>" +
+        '<div class="backup-actions">' +
+          '<button type="button" class="btn btn-ink" id="btn-export">Exportar backup (JSON)</button>' +
+          '<button type="button" class="btn btn-line" id="btn-import">Importar backup</button>' +
+        "</div>" +
+        '<input type="file" id="import-file" accept="application/json,.json" class="hidden" aria-label="Arquivo de backup">' +
+      "</div>" +
+    "</section>"
+  );
+
+  function shiftMonth(delta){
+    var p = state.finMonth.split("-");
+    var d = new Date(+p[0], +p[1]-1+delta, 1);
+    state.finMonth = d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0");
+    renderFinance();
+  }
+  document.getElementById("fin-prev").addEventListener("click", function(){ shiftMonth(-1); });
+  document.getElementById("fin-next").addEventListener("click", function(){ shiftMonth(1); });
+
+  Array.prototype.forEach.call(app.querySelectorAll("[data-open]"), function(b){
+    b.addEventListener("click", function(){
+      state.sheetId = b.getAttribute("data-open"); state.view = "ficha"; state.msg=""; state.err=""; render();
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-mark-paid]"), function(b){
+    b.addEventListener("click", function(){
+      var s = studentById(b.getAttribute("data-mark-paid"));
+      if(!s) return;
+      markPaidToday(s);
+      state.msg = "Pagamento registrado. O aluno entrou nos recebidos.";
+      state.err = "";
+      renderFinance();
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-del-pay]"), function(b){
+    b.addEventListener("click", function(){
+      confirmDeletePayId = b.getAttribute("data-del-pay");
+      renderFinance();
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-del-pay-no]"), function(b){
+    b.addEventListener("click", function(){
+      confirmDeletePayId = null;
+      renderFinance();
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-del-pay-yes]"), function(b){
+    b.addEventListener("click", function(){
+      state.db.payments = state.db.payments.filter(function(p){ return p.id !== b.getAttribute("data-del-pay-yes"); });
+      saveDB(); confirmDeletePayId = null;
+      state.msg = "Registro de pagamento removido."; state.err = "";
+      renderFinance();
+    });
+  });
+
+  document.getElementById("btn-export").addEventListener("click", function(){
+    downloadBackup();
+    state.msg = "Backup exportado. Guarde o arquivo em lugar seguro — ele contém os dados dos alunos.";
+    state.err = ""; renderFinance();
+  });
+  var fileInput = document.getElementById("import-file");
+  document.getElementById("btn-import").addEventListener("click", function(){ fileInput.click(); });
+  fileInput.addEventListener("change", function(){
+    var file = fileInput.files && fileInput.files[0];
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      try{
+        var data = JSON.parse(String(reader.result));
+        if(!data || !Array.isArray(data.students)) throw new Error("formato");
+        state.db = normalizeDB(data);
+        saveDB();
+        state.msg = "Backup importado: " + state.db.students.length + " aluno(s) e " +
+          state.db.payments.length + " pagamento(s).";
+        state.err = "";
+      }catch(e){
+        state.err = "Não consegui importar: o arquivo não parece um backup deste app.";
+        state.msg = "";
+      }
+      renderFinance();
+    };
+    reader.readAsText(file);
+  });
+}
+
+
+/* ---------------- conta ---------------- */
+function renderAccount(){
+  var acc = state.db.account || {};
+  shell("conta",
+    flash() +
+    '<section aria-label="Dados da conta"><h2 class="sec-title">Minha conta</h2>' +
+      '<form id="profile-form" class="card account-card">' +
+        field("Seu nome", inp("acc-name", acc.name || "", 'type="text" autocomplete="name" required aria-label="Seu nome"')) +
+        field("E-mail", inp("acc-email", acc.email || "", 'type="email" autocomplete="email" required aria-label="Seu e-mail"')) +
+        '<p class="hint">É com esse e-mail que você entra neste aparelho.</p>' +
+        '<button type="submit" class="btn btn-gold btn-block" style="margin-top:12px">Salvar nome e e-mail</button>' +
+      "</form>" +
+    "</section>" +
+
+    '<section class="block" aria-label="Redefinir e-mail e senha"><h2 class="sec-title">Redefinir e-mail e senha</h2>' +
+      '<form id="credentials-form" class="card account-card">' +
+        '<p class="hint" style="margin-top:0">Troque o e-mail e a senha de entrada. A conta é local, ' +
+        "então a redefinição vale só neste aparelho/navegador — seus alunos, fichas e pagamentos " +
+        "continuam salvos, nada é apagado.</p>" +
+        field("Novo e-mail", inp("acc-new-email", acc.email || "", 'type="email" autocomplete="email" required aria-label="Novo e-mail"')) +
+        field("Senha atual", inp("acc-pass-current", "", 'type="password" autocomplete="current-password" required aria-label="Senha atual"')) +
+        field("Nova senha", inp("acc-pass-new", "", 'type="password" autocomplete="new-password" required minlength="4" placeholder="Mín. 4 caracteres" aria-label="Nova senha"')) +
+        field("Confirmar nova senha", inp("acc-pass-confirm", "", 'type="password" autocomplete="new-password" required minlength="4" aria-label="Confirmar nova senha"')) +
+        '<button type="submit" class="btn btn-ink btn-block" style="margin-top:12px">' +
+          icon("key",18) + "Redefinir e-mail e senha</button>" +
+      "</form>" +
+    "</section>"
+  );
+
+  document.getElementById("profile-form").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var name = document.getElementById("acc-name").value.trim();
+    var email = document.getElementById("acc-email").value.trim().toLowerCase();
+    if(!name){ state.err = "Informe seu nome."; state.msg = ""; renderAccount(); return; }
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+      state.err = "Informe um e-mail válido."; state.msg = ""; renderAccount(); return;
+    }
+    state.db.account.name = name;
+    state.db.account.email = email;
+    saveDB();
+    state.msg = "Nome e e-mail atualizados.";
+    state.err = "";
+    renderAccount();
+  });
+
+  document.getElementById("credentials-form").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var email = document.getElementById("acc-new-email").value.trim().toLowerCase();
+    var current = document.getElementById("acc-pass-current").value;
+    var next = document.getElementById("acc-pass-new").value;
+    var confirm = document.getElementById("acc-pass-confirm").value;
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+      state.err = "Informe um e-mail válido."; state.msg = ""; renderAccount(); return;
+    }
+    if(next.length < 4){
+      state.err = "A nova senha precisa de pelo menos 4 caracteres."; state.msg = ""; renderAccount(); return;
+    }
+    if(next !== confirm){
+      state.err = "A confirmação não confere com a nova senha. Nada foi alterado.";
+      state.msg = ""; renderAccount(); return;
+    }
+    hashPassword(current, state.db.account.salt).then(function(hash){
+      if(hash !== state.db.account.hash){
+        state.err = "Senha atual incorreta. Nada foi alterado."; state.msg = ""; renderAccount(); return;
+      }
+      var salt = randomSalt();
+      return hashPassword(next, salt).then(function(newHash){
+        /* Só as credenciais mudam: alunos e pagamentos ficam intactos. */
+        state.db.account.email = email;
+        state.db.account.salt = salt;
+        state.db.account.hash = newHash;
+        saveDB();
+        state.msg = "E-mail e senha redefinidos. Use os novos dados da próxima vez que entrar — " +
+          "seus alunos e pagamentos continuam salvos.";
+        state.err = "";
+        renderAccount();
+      });
+    });
+  });
+}
+
+/* ---------------- início ---------------- */
+if(state.db.account && localStorage.getItem(SESSION_KEY)) state.view = "alunos";
+render();
+
+/* PWA: registra o service worker (cache offline) só em contexto seguro.
+   Se falhar (ex.: arquivo local, navegador antigo), o app segue normal. */
+if("serviceWorker" in navigator && window.isSecureContext){
+  window.addEventListener("load", function(){
+    navigator.serviceWorker.register("sw.js").then(function(reg){
+      if(reg && reg.update) reg.update().catch(function(){});
+    }).catch(function(){ /* sem cache offline; app continua funcionando */ });
+  });
+}
+</script>
+</body>
+</html>
